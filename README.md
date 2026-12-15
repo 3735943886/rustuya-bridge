@@ -169,6 +169,18 @@ docker run -d \
 (which exits the process cleanly for the new config to take effect — see
 [Changing templates or retain](#changing-templates-or-retain)).
 
+**Running as a non-root user:** the image is
+[distroless](https://github.com/GoogleContainerTools/distroless) and does
+**not** read `PUID`/`PGID`. Those are a linuxserver.io convention and are
+silently ignored here. Use Docker's own user option instead, and make sure that
+user can write the mounted data directory:
+
+```bash
+docker run ... --user 1001:1001 -v $(pwd)/data:/data 3735943886/rustuya
+```
+
+In compose, set `user: "1001:1001"` on the service.
+
 ## Configuration
 
 The bridge can be configured via command-line arguments or environment variables:
@@ -255,6 +267,39 @@ rustuya/event/state/aabbccdd11223344eeff   →  {"1":true,"2":50,"9":0}     (ret
 If you only need *current state*, subscribe to `state`. If you need *event semantics*, watch `active` (and `passive` for readbacks). Many consumers want both — the deltas for the moment, `state` for state at rest.
 
 In pass-through mode (`mqtt_retain` off, the default), there is no `state` snapshot: each event publishes a single no-retain `active`/`passive` message reflecting which Tuya cmd produced it, and that's it.
+
+#### Device availability (online / offline)
+
+Each directly connected device reports its connection state on the message
+topic at the `error` level (`{root}/error/{id}` by default), and it does so
+whenever the state changes. `errorCode: 0` means **connected**. It's on the
+error topic for compatibility with tinytuya's numbering, not because it is a
+fault:
+
+```text
+rustuya/error/<id>  {"errorCode":0,"errorMsg":"Connection Successful","id":"<id>","name":"office_light"}
+rustuya/error/<id>  {"errorCode":905,"errorMsg":"Network Error: Device Unreachable","reason":"refused","id":"<id>"}
+rustuya/error/<id>  {"errorCode":914,"errorMsg":"Check device key or version","detail":"HMAC-SHA256 mismatch","id":"<id>"}
+```
+
+| `errorCode` | Meaning |
+| ----------- | ------- |
+| `0`   | online |
+| `905` | offline: unreachable. `reason` says why (`not_located`, `refused`, `unreachable`, `dial_timeout`, `silent`, `closed`, ...) |
+| `914` | offline: the device rejected the local key (or the protocol version is wrong) |
+
+To use it as a per-device availability signal, treat `errorCode == 0` as
+online and anything else as offline. Enable `mqtt_retain` so the last state
+stays **retained** on the broker. A consumer that starts later then reads it
+immediately instead of waiting for the next change. Without retain, these are
+one-shot messages. Sub-devices have no connection of their own and get no
+messages here: watch their gateway's `{id}` instead. The `status` action returns the same verdict on demand.
+Details: [internals §1.4](docs/internals.md#14-device-status-reporting).
+
+> The bridge does not push a state snapshot when a device connects; the
+> connection only produces `errorCode: 0`. To fill in state after startup, send
+> a `get` for the device. With `mqtt_retain` on, the retained `state` topic
+> already holds the last known state.
 
 ### Examples (MQTT)
 
