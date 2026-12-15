@@ -25,6 +25,10 @@ publish a command to a topic and it reaches the device; device state and events
 are published back out — so any MQTT client (Home Assistant, scripts,
 dashboards) controls the whole fleet without touching the Tuya protocol.
 
+**Footprint** — measured on an RK3568 (Cortex-A55) SBC running v0.4.6
+with ~60 devices over 30 days of continuous uptime: **~2.7 MB RSS**
+(~1.5 MB anonymous/heap) and **~0.3% of one core** on average.
+
 ## How to Run
 
 > **Standalone mode**: If `--mqtt-broker` is omitted, the bridge runs in
