@@ -1379,14 +1379,12 @@ impl BridgeContext {
 
         // Determine wildcard subscriptions based on templates
         let mut subs = HashSet::new();
-        let templates = vec![
-            self.mqtt.event_topic.clone(),
-            self.mqtt.message_topic.clone().unwrap_or_default(),
-        ];
+        let event_tpl = self.mqtt.event_topic.clone();
+        let msg_tpl_raw = self.mqtt.message_topic.clone().unwrap_or_default();
 
         let root_topic = self.mqtt.root_topic.clone();
 
-        for tpl in &templates {
+        for tpl in [&event_tpl, &msg_tpl_raw] {
             if tpl.is_empty() {
                 continue;
             }
@@ -1400,8 +1398,7 @@ impl BridgeContext {
         // escaped literally and the regex could never match a real message
         // topic — leaving the precise topic-based match dead (it worked only via
         // the payload id-injection fallback).
-        let event_tpl = templates[0].clone();
-        let msg_tpl = templates[1].replace("{root}", &root_topic);
+        let msg_tpl = msg_tpl_raw.replace("{root}", &root_topic);
         let event_re = compile_topic_regex(&event_tpl);
         let msg_re = compile_topic_regex(&msg_tpl);
         let scavenger_timeout_secs = self.cli.scavenger_timeout_secs();

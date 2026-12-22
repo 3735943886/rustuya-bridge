@@ -70,7 +70,7 @@ jobs:
           pip install --upgrade pip maturin
           pip install pytest 'paho-mqtt>=2' tuyamock
           cargo update
-          maturin develop --release
+          maturin develop  # pyproject selects the release-py profile
 
       - name: Default suite (smoke + shutdown)
         working-directory: python

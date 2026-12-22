@@ -73,7 +73,7 @@ jobs:
           working-directory: python
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-          args: --release --out dist
+          args: --out dist  # no --release: it would override pyproject's release-py profile
           sccache: 'true'
       - uses: actions/upload-artifact@v7
         with:
@@ -100,7 +100,7 @@ jobs:
         with:
           working-directory: python
           target: ${{ matrix.target }}
-          args: --release --out dist
+          args: --out dist  # no --release: it would override pyproject's release-py profile
           sccache: 'true'
       - uses: actions/upload-artifact@v7
         with:
@@ -126,7 +126,7 @@ jobs:
         with:
           working-directory: python
           target: ${{ matrix.target }}
-          args: --release --out dist
+          args: --out dist  # no --release: it would override pyproject's release-py profile
           sccache: 'true'
       - uses: actions/upload-artifact@v7
         with:

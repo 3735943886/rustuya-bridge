@@ -141,4 +141,5 @@ markers = [
 
 [tool.maturin]
 module-name = "pyrustuyabridge"
+profile = "release-py"
 exclude = ["target/*", "**/target/*"]

@@ -51,25 +51,18 @@ fn json_value_to_py<'py>(py: Python<'py>, val: &Value) -> PyResult<Bound<'py, Py
 
 /// Converts a Python value (JSON-shaped: dict, list, str, int, float, bool,
 /// None) into a `serde_json::Value`.
+///
+/// Containers and `str` are matched by type *before* the integer extracts:
+/// `extract::<i64>` honors `__index__`, so a dict/list subclass defining it
+/// would otherwise be read as a number. The integer extracts stay duck-typed
+/// on purpose, so numpy-style integers keep converting.
 fn py_to_json_value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
     if obj.is_none() {
         Ok(Value::Null)
     } else if let Ok(b) = obj.cast::<pyo3::types::PyBool>() {
         Ok(Value::Bool(b.is_true()))
-    } else if let Ok(i) = obj.extract::<i64>() {
-        Ok(Value::from(i))
-    } else if let Ok(u) = obj.extract::<u64>() {
-        Ok(Value::from(u))
-    } else if let Ok(f) = obj.cast::<pyo3::types::PyFloat>() {
-        Ok(serde_json::Number::from_f64(f.value()).map_or(Value::Null, Value::Number))
-    } else if let Ok(s) = obj.extract::<String>() {
-        Ok(Value::String(s))
     } else if let Ok(d) = obj.cast::<PyDict>() {
-        let mut map = serde_json::Map::new();
-        for (k, v) in d.iter() {
-            map.insert(k.extract::<String>()?, py_to_json_value(&v)?);
-        }
-        Ok(Value::Object(map))
+        py_dict_to_json_map(d).map(Value::Object)
     } else if let Ok(l) = obj.cast::<PyList>() {
         l.iter()
             .map(|v| py_to_json_value(&v))
@@ -80,12 +73,29 @@ fn py_to_json_value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
             .map(|v| py_to_json_value(&v))
             .collect::<PyResult<Vec<_>>>()
             .map(Value::Array)
+    } else if let Ok(s) = obj.cast::<pyo3::types::PyString>() {
+        Ok(Value::String(s.extract()?))
+    } else if let Ok(i) = obj.extract::<i64>() {
+        Ok(Value::from(i))
+    } else if let Ok(u) = obj.extract::<u64>() {
+        Ok(Value::from(u))
+    } else if let Ok(f) = obj.cast::<pyo3::types::PyFloat>() {
+        Ok(serde_json::Number::from_f64(f.value()).map_or(Value::Null, Value::Number))
     } else {
         Err(pyo3::exceptions::PyTypeError::new_err(format!(
             "not JSON-serializable: {}",
             obj.get_type().name()?
         )))
     }
+}
+
+/// Converts a Python dict into a JSON object map (keys must be `str`).
+fn py_dict_to_json_map(d: &Bound<'_, PyDict>) -> PyResult<serde_json::Map<String, Value>> {
+    let mut map = serde_json::Map::new();
+    for (k, v) in d.iter() {
+        map.insert(k.extract::<String>()?, py_to_json_value(&v)?);
+    }
+    Ok(map)
 }
 
 /// Renders a command for the bridge: the topic and payload that make the
@@ -105,10 +115,7 @@ fn render_command_py(
     template: &str,
     request: &Bound<'_, PyDict>,
 ) -> PyResult<Option<(String, String)>> {
-    let Value::Object(map) = py_to_json_value(request.as_any())? else {
-        unreachable!("a dict converts to a JSON object");
-    };
-    Ok(render_command(template, &map))
+    Ok(render_command(template, &py_dict_to_json_map(request)?))
 }
 
 /// Converts an MQTT topic template to a subscription wildcard.
@@ -249,11 +256,8 @@ impl PyBridgeServer {
     #[pyo3(signature = (**kwargs))]
     fn new(kwargs: Option<&Bound<'_, pyo3::types::PyDict>>) -> PyResult<Self> {
         // Start with an all-`None` `Cli` so kwargs/file/defaults layer cleanly via
-        // `merge` (which only fills `None` fields). Deserializing empty JSON gives
-        // every `Option<T>` field as `None` automatically — resilient to new
-        // optional fields added on the Rust side without touching this file.
-        let mut cli: Cli = serde_json::from_str("{}")
-            .expect("empty JSON must deserialize into Cli (all fields are Option<T>)");
+        // `merge` (which only fills `None` fields).
+        let mut cli = Cli::pristine();
 
         if let Some(dict) = kwargs {
             // Maps a Python kwarg name onto a `Cli` field. Adding a new field

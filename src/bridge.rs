@@ -1063,9 +1063,17 @@ impl BridgeContext {
         }
 
         if !self.seed_done.load(Ordering::Acquire) {
-            // Defer to seed-end flush; dedup by device id.
-            self.seed_pending.lock().unwrap().insert(id);
-            return;
+            // Re-check under the lock: `on_seed_complete` flips `seed_done`
+            // while holding it, so an id inserted here is either drained by
+            // that flush or we see `true` and publish ourselves. Without the
+            // re-check, a flip landing between the load above and the insert
+            // would strand the id (no snapshot until the device's next change).
+            let mut pending = self.seed_pending.lock().unwrap();
+            if !self.seed_done.load(Ordering::Acquire) {
+                // Defer to seed-end flush; dedup by device id.
+                pending.insert(id);
+                return;
+            }
         }
 
         self.publish_snapshot(&id, name, cid, Some(changed)).await;
@@ -1075,11 +1083,13 @@ impl BridgeContext {
     /// and publish one snapshot per device whose cache changed during the seed
     /// window. No-op if seed_done was already true (e.g. pass-through bypass).
     pub async fn on_seed_complete(self: &Arc<Self>) {
-        if self.seed_done.swap(true, Ordering::AcqRel) {
-            return;
-        }
         let pending: Vec<String> = {
+            // Flip under the lock so it is atomic with the drain; see the
+            // matching re-check in `publish_device_event`.
             let mut guard = self.seed_pending.lock().unwrap();
+            if self.seed_done.swap(true, Ordering::AcqRel) {
+                return;
+            }
             std::mem::take(&mut *guard).into_iter().collect()
         };
         info!(

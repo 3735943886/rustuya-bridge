@@ -54,3 +54,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# The Python wheel (python/pyproject.toml selects it): a panic must surface as
+# a `PanicException` in the caller, not abort the host Python process.
+[profile.release-py]
+inherits = "release"
+panic = "unwind"

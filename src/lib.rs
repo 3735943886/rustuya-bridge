@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod bridge;
 pub mod config;
 pub mod devices;

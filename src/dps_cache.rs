@@ -59,8 +59,7 @@ impl DpsCache {
         devices.get(id).filter(|m| !m.is_empty()).cloned()
     }
 
-    /// Ids of all devices with at least one cached DP. Used at seed-end flush
-    /// to walk every dirty device.
+    /// Ids of all devices with at least one cached DP.
     pub fn device_ids(&self) -> Vec<String> {
         let devices = self.devices.lock().unwrap();
         devices

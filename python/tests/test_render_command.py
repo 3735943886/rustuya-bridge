@@ -46,3 +46,22 @@ def test_a_template_without_placeholders():
 def test_what_cannot_be_expressed_is_none():
     assert pb.render_command(PER_DP, {"id": "eb1"}) is None
     assert pb.render_command(PER_DP, {"action": "get", "id": ["a", "b"]}) is None
+
+
+class IndexDict(dict):
+    def __index__(self):
+        return 1
+
+
+class IndexList(list):
+    def __index__(self):
+        return 1
+
+
+def test_containers_defining_index_stay_containers():
+    # `__index__` once made a dict read as an int: the top-level request hit
+    # an `unreachable!` (aborting the interpreter), nested ones became numbers.
+    request = IndexDict(action="set", id="eb1", dps=IndexDict({"1": IndexList([1, 2])}))
+    topic, payload = pb.render_command("rustuya/command", request)
+    assert topic == "rustuya/command"
+    assert json.loads(payload) == {"action": "set", "id": "eb1", "dps": {"1": [1, 2]}}

@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use anyhow::Result;
 use rustuyabridge::config::Cli;
 use rustuyabridge::server::BridgeServer;
