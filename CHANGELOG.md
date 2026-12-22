@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.7-rc.1] — 2026-12-22
+
+### Fixed
+- **Python:** `render_command` no longer aborts the interpreter when the request
+  is a `dict` subclass that defines `__index__`; such containers (and nested
+  ones, which used to become numbers) now convert as containers.
+- **Python:** the wheel is built with `panic = "unwind"` (new `release-py`
+  profile), so an internal panic raises `PanicException` instead of aborting
+  the host Python process. The binary and Docker image still abort.
+- Cache mode: a device whose state changed right as the seed phase ended could
+  miss its retained snapshot until its next DP change. The seed flag is now
+  checked and flipped under the pending-set lock.
+
+### Changed
+- rustuya 0.4.8-rc.1.
+
 ## [0.4.6] — 2026-11-15
 
 ### Added
