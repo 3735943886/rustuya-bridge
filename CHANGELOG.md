@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.7-rc.3] — 2026-12-27
+
+### Fixed
+- A v3.4/v3.5 device back from a long outage reconnects within seconds even if its
+  first handshake fails while it is still booting; in 0.4.7-rc.2 it could wait
+  about a minute (rustuya 0.4.8-rc.3).
+
 ## [0.4.7-rc.2] — 2026-12-27
 
 ### Added
