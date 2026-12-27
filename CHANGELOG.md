@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.7-rc.2] — 2026-12-27
+
+### Added
+- **Python:** `await pyrustuyabridge.scan(window_secs=18)` scans the LAN once and
+  returns the devices found, without a `PyBridgeServer`, broker or state file.
+  Rust: `handlers::scan_lan`.
+
+### Changed
+- rustuya 0.4.8-rc.2: discovery probes every attached LAN and follows host address
+  changes, and a device that fails the v3.4/v3.5 handshake (usually a wrong key)
+  is no longer redialed on every announcement, only on its reconnect backoff.
+
 ## [0.4.7-rc.1] — 2026-12-22
 
 ### Fixed
