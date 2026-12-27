@@ -57,7 +57,7 @@ jobs:
 
   upload-assets:
     needs: create-release
-    name: ${{ matrix.target }}
+    name: ${{ matrix.target }}${{ matrix.second_target && format(' + {0}', matrix.second_target) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -73,9 +73,10 @@ jobs:
           # Native Windows / macOS
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-          - target: x86_64-apple-darwin
-            os: macos-latest
+          # One job builds both macOS targets: a second one often got no hosted
+          # runner within GitHub's 15-minute limit and was cancelled.
           - target: aarch64-apple-darwin
+            second_target: x86_64-apple-darwin
             os: macos-latest
     steps:
       - name: Checkout code
@@ -91,5 +92,15 @@ jobs:
           target: ${{ matrix.target }}
           tar: unix
           zip: windows
+          checksum: sha256
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and upload archive (second target)
+        if: matrix.second_target
+        uses: taiki-e/upload-rust-binary-action@v1
+        with:
+          bin: rustuya-bridge
+          target: ${{ matrix.second_target }}
+          tar: unix
           checksum: sha256
           token: ${{ secrets.GITHUB_TOKEN }}
