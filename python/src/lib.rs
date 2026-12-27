@@ -1,7 +1,8 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use pyo3_async_runtimes::tokio::future_into_py;
-use rustuyabridge::config::Cli;
+use rustuyabridge::config::{Cli, DEFAULT_SCAN_WINDOW_SECS};
+use rustuyabridge::handlers::scan_lan;
 use rustuyabridge::payload::{
     parse_mqtt_payload, parse_payload_with_template, parse_seed_dps, render_command,
     validate_payload_template,
@@ -231,6 +232,36 @@ fn validate_payload_template_py(template: &str) -> (bool, String) {
         Ok(()) => (true, "Template recognized.".to_string()),
         Err(msg) => (false, msg),
     }
+}
+
+/// Scans the LAN once for Tuya devices, without a `PyBridgeServer` or MQTT broker.
+///
+/// Awaitable. Sends one active probe round, listens for `window_secs`, and
+/// resolves to a list of dicts with `id` and `ip`, plus `version` and
+/// `product_key` when announced. Raises `ValueError` for a window outside
+/// 0-3600 seconds and `RuntimeError` if no discovery port can be opened.
+///
+/// If a bridge or another Tuya discovery tool is already running on the same
+/// host, use its scan instead (for a bridge, the MQTT `scan` action): they share
+/// the UDP ports, so either side may miss devices that answer by unicast.
+#[pyfunction]
+#[pyo3(name = "scan")]
+#[pyo3(signature = (window_secs=DEFAULT_SCAN_WINDOW_SECS as f64))]
+fn scan_py(py: Python<'_>, window_secs: f64) -> PyResult<Bound<'_, PyAny>> {
+    // Also rejects NaN, and keeps the deadline far from overflowing.
+    if !(0.0..=3600.0).contains(&window_secs) {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "window_secs must be between 0 and 3600",
+        ));
+    }
+    let window = std::time::Duration::from_secs_f64(window_secs);
+    future_into_py(py, async move {
+        let found = scan_lan(window)
+            .await
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+        // The GIL is taken only here, once the scan is over.
+        Python::attach(|py| json_value_to_py(py, &Value::Array(found)).map(Bound::unbind))
+    })
 }
 
 #[pyclass]
@@ -515,5 +546,6 @@ fn pyrustuyabridge(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse_seed_dps_py, m)?)?;
     m.add_function(wrap_pyfunction!(validate_payload_template_py, m)?)?;
     m.add_function(wrap_pyfunction!(render_command_py, m)?)?;
+    m.add_function(wrap_pyfunction!(scan_py, m)?)?;
     Ok(())
 }

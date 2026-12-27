@@ -81,6 +81,24 @@ fn scan_payload(info: &rustuya::tokio::DeviceInfo) -> Value {
     Value::Object(payload)
 }
 
+/// Scans the LAN once without a running bridge: no broker, state file or device
+/// connection. Sends one active probe round and returns every device heard within
+/// `window`, in the scanner-topic format.
+///
+/// It opens its own discovery sockets, released before this returns. If a bridge or
+/// another Tuya discovery tool already runs on the same host, prefer its scan: the
+/// ports are shared, so broadcasts reach both but a device's unicast probe reply
+/// reaches only one of them.
+///
+/// # Errors
+/// Fails if none of the discovery ports can be bound.
+pub async fn scan_lan(window: Duration) -> Result<Vec<Value>, rustuya::tokio::TuyaError> {
+    let disco = rustuya::tokio::Discovery::new()?;
+    let found = disco.scan(window).await;
+    disco.close().await;
+    Ok(found.iter().map(scan_payload).collect())
+}
+
 /// Fires one command at a device, or at one of its gateway sub-devices when
 /// `cid` is set.
 ///

@@ -102,6 +102,30 @@ fills fields left unset). So put any field you want to change via
 and the file edit is ignored (same rule as CLI flags vs. config file in the
 native binary).
 
+## Scanning the LAN
+
+`scan()` lists the Tuya devices on the LAN without a server, broker or state file:
+
+```python
+import asyncio
+import pyrustuyabridge
+
+async def main():
+    for dev in await pyrustuyabridge.scan(window_secs=18):
+        print(dev["id"], dev["ip"], dev.get("version"), dev.get("product_key"))
+
+asyncio.run(main())
+```
+
+It sends one active probe round and returns every device heard during the window
+(18 seconds by default).
+
+**If a bridge or another Tuya discovery tool is already running on the same host,
+use its scan instead** (for a bridge, the MQTT `scan` action). They share the UDP
+discovery ports, and a device that answers the probe by unicast reaches only one of
+them: `scan()` may miss devices, and the other tool may miss replies meanwhile.
+Broadcast announcements reach both.
+
 ## Helpers
 
 The module also exposes topic/payload utilities for code that needs to
